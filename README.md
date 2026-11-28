@@ -30,7 +30,6 @@ Functionality
   see \ref ChargedParticle
 - evolution of co-propagating electromagnetic radiation
 - radiation emission towards a single observation point or observation screen
-- radiation propagation or reflection from one screen to another
 - several external field objects (homogeneous dipole, planar undulator ...)
 - the trackig problem is defined by a human-readable XML file
 - a built-in calculator allows easy computation of input parameters within the input file
@@ -62,128 +61,28 @@ On a cluster one would have to submit a batch job with te according information.
 Build and Installation
 ----------------------
 
-We are using the [cmake](https://cmake.org/) build system to allow an easy build on a variety of platforms.
-Here we describe a typical out-of-source build. When cmake ist installed it usually defines a variable
-CMAKE_MODULE_PATH which set the directories where cmake tries to find its module definitions. TEUFEL adds
-(in CMakeLists.txt) it directory teufel/lib to this search path. This way some custom FindXXX.cmake files
-can be found.
+TEUFEL uses CMake and automatically fetches pinned versions of pugixml, muParser, and Eigen during the first configure. pugixml and muParser are built as static libraries in the build directory; Eigen is header-only. SDDS is linked from the static archives bundled in `lib/SDDS`.
 
-First one should obtain the sources by cloning the repository from Github.
+The build still requires a C++17-capable compiler, Git, CMake 3.24 or newer, and development packages for HDF5, zlib, MPI, and OpenMP. These system libraries are intentionally not bundled: MPI and OpenMP must match the compiler/toolchain used to build TEUFEL. On Debian/Ubuntu, the prerequisites can be installed with:
 
-<pre>
-git clone http://github.com/lehnertu/teufel.git
+```sh
+sudo apt install build-essential cmake git libhdf5-dev zlib1g-dev libopenmpi-dev openmpi-bin
+```
+
+On systems where prerequisites are already provided (for example, on a cluster), load the matching compiler, MPI, and HDF5 modules before configuring. CMake discovers HDF5, zlib, MPI, and OpenMP from the active system/toolchain.
+
+Build from a fresh checkout:
+
+```sh
+git clone https://github.com/lehnertu/teufel.git
 cd teufel
-</pre>
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel
+```
 
-A few libraries are required to build the TEUFEL executable.
+The first configure requires internet access to clone the pinned dependency revisions. Set `-DBUILD_TESTS=OFF` to skip TEUFEL test executables.
 
-- For implementing parallel execution on multi-core hardware we use the
-  [OpenMPI](https://www.open-mpi.org/) message paasing interface. It should be installed from the
-  system distribution. Other MPI implementations may work as well and may even be found by cmake
-  but are not tested. For development currently OpenMPI-1.8 ist used.
-
-- To simplify building TEUFEL version 3.4 of the the [SDDS toolkit](https://ops.aps.anl.gov/SDDSInfo.shtml)
-  is contained in the repository.
-
-- On most systems the [HDF5 library](https://support.hdfgroup.org/HDF5/) can be installed
-  from the distribution repositories.
-  It is necessary to set an environment variable for the library to be found by the build system
-
-  <pre>
-  export HDF5_ROOT=_path_to_library
-  </pre>
-
-- For linear algebra calculations we use the [Eigen3](http://eigen.tuxfamily.org) library.
-  It should preferably be installed through the systems package management system.
-  In case this is not possible (i.e. no root access) it can be used from the git repository.
-  
-  <pre>
-  cd lib/
-  </pre>
-  
-  <pre>
-  git clone https://gitlab.com/libeigen/eigen.git
-  </pre>
-  
-  No build process is required for this library.
-  
-  A cmake script is provided which will find the library in either case.
-
-- We use [PugiXML](https://pugixml.org/) to parse the XML input files for TEUFEL.
-  On most systems this can be installed from the distribution repositories. For Linux-X86 systems we
-  provide part of the library in teufel/lib/pugixml.
-  The file teufel/lib/FindPUGIXML.cmake is provided for cmake to find the library.
-  One has to set an environment variable pointing to the installation directory
-  (if in teufel/lib or any other less common installation position -
-  typical Linux installation positions are found without this hint) for the library to be found.
-
-  <pre>
-  export PUGIXML_ROOT=_path_to_library
-  </pre>
-
-- We use [muParser](https://github.com/beltoforion/muparser) to provide
-  an inline scientific calculator that allows calculations to be performed
-  inside the XML input file. If it is not installed on your system it should
-  be cloned an built under teufel/lib/muparser/.
-  <pre>
-  cd lib
-  git clone https://github.com/beltoforion/muparser.git
-  cd muparser/
-  mkdir build
-  cd build/
-  cmake ..
-  make
-  </pre>
-  In both cases the script
-  teufel/lib/FindMUPARSER.cmake will find and include the library.
-
-If you are working on a cluster, often several versions of needed libraries are available.
-As an example we give the exact versions of modules to be loaded on the ROSI cluster.
-Other combinations will likely work but have not been tested. It is recommended to load
-the same modules when executing TEUFEL runs.
-
-<pre>
-module load genoa
-module load GCC/11.3.0
-module load zlib/1.3.1
-module load OpenMPI/4.1.4
-module load HDF5/1.12.2
-module load cmake/3.15.4
-</pre>
-
-We do a typical "out-off-source" build using cmake.
-First we create a build directory in the downloaded source directory.
-
-<pre>
-mkdir build
-cd build
-</pre>
-
-Then we build the makefile from CMakeLists.txt contained in the root directory.
-The default is a Release type build.
-To include debugging information just one additional flag has to be set.
-
-<pre>
-cmake [-DCMAKE_BUILD_TYPE=Debug] ..
-</pre>
-
-One can check the libraries and tools found and change the make options.
-This can be usefull if it is desired to build the documentation by default
-or to skip the build of the test executables (enabled by default).
-
-<pre>
-ccmake ..
-</pre>
-
-After that 
-
-<pre>
-make
-</pre>
-
-creates the executable in the build directory.
-
-To include debugging information just one additional flag has to be set.
+Install the main executable to a chosen prefix with `cmake --install build --prefix <prefix>`. The executable statically includes pugixml, muParser, and the bundled SDDS archives. Eigen is compiled into consuming code as a header-only library. The executable still uses the platform's HDF5, zlib, MPI, OpenMP, C/C++ runtime libraries, and must be run with a compatible MPI implementation when using multiple ranks; it is not a fully self-contained binary.
 
 Documentation
 -------------
@@ -226,7 +125,6 @@ right away from the build directory, a script is provided in the main folder:
 - teufel.DiffractionScreen.cpp : fields of a free electron recorded on an annular diffraction screen
 - examples/undulator_matching.xml
 - examples/elbe-u300.xml
-- reflection : propagation of CDR reflected from an annular diffraction screen to an observation screen
 
 To check for memory leaks the tool [Valgrind](http://valgrind.org) is recommended.
 

@@ -2,12 +2,12 @@
 
 echo "removing all files created when running the test suite"
 
-rm teufel_bunch_start.sdds
-rm rad_push_log.sdds
-rm undulator_traj.hdf5
-rm matching.sdds
-rm fel1d-modulation*
-rm fel1d-radiation*
-rm fel-modulation*
-rm tests/DiffractionScreenWithFields.h5
+rm -f teufel_bunch_start.sdds
+rm -f rad_push_log.sdds
+rm -f undulator_traj.hdf5
+rm -f matching.sdds
+rm -f fel1d-modulation*
+rm -f fel1d-radiation*
+rm -f fel-modulation*
+rm -f tests/DiffractionScreenWithFields.h5
 

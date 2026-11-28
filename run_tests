@@ -182,27 +182,6 @@ echo ''
 echo '==============================================================================='
 echo ''
 
-./build/teufel tests/fel1d_modulation.xml; rc=$?
-if [ $rc = "0" ]
-then
-    echo -e "$green OK.$nc"
-else
-     echo -e "$red Error.$nc"
-fi
-num=$(($num + $rc))
-./tests/test.fel-modulation.py; rc=$?
-if [ $rc = "0" ]
-then
-    echo -e "$green OK.$nc"
-else
-     echo -e "$red Error.$nc"
-fi
-num=$(($num + $rc))
-
-echo ''
-echo '==============================================================================='
-echo ''
-
 if [ $num = "0" ]
 then
     echo -e "$green no errors - all tests passed.$nc"

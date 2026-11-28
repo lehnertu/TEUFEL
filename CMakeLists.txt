@@ -1,193 +1,179 @@
-cmake_minimum_required (VERSION 2.6)
-project (TEUFEL)
+cmake_minimum_required(VERSION 3.24)
 
-set (TEUFEL_VERSION_MAJOR 0)
-set (TEUFEL_VERSION_MINOR 11)
-set (TEUFEL_VERSION_PATCH 1)
+project(TEUFEL VERSION 0.12.0 LANGUAGES C CXX)
 
-# where to find modules
-# we add teufel/lib to the search path
-set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${CMAKE_SOURCE_DIR}/lib")
-message(STATUS "cmake search path: ${CMAKE_MODULE_PATH}")
+include(FetchContent)
+include(GNUInstallDirs)
 
-set(CMAKE_VERBOSE_MAKEFILE OFF)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
 
-# Set default build type.
-if(NOT CMAKE_BUILD_TYPE)
-    message(STATUS "CMAKE_BUILD_TYPE not given; setting to 'Release'.")
-    set(CMAKE_BUILD_TYPE "Release" CACHE STRING "Choose the type of build." FORCE)
+option(BUILD_TESTS "Build TEUFEL test executables" ON)
+option(TEUFEL_FETCH_DEPENDENCIES "Fetch pinned third-party dependencies" ON)
+
+# Third-party dependencies that provide compiled libraries are built statically.
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "Build static libraries" FORCE)
+set(PUGIXML_BUILD_SHARED_AND_STATIC_LIBS OFF CACHE BOOL "" FORCE)
+set(PUGIXML_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(PUGIXML_INSTALL OFF CACHE BOOL "" FORCE)
+set(ENABLE_SAMPLES OFF CACHE BOOL "" FORCE)
+set(ENABLE_OPENMP OFF CACHE BOOL "" FORCE)
+set(ENABLE_WIDE_CHAR OFF CACHE BOOL "" FORCE)
+set(EIGEN_BUILD_TESTING OFF CACHE BOOL "" FORCE)
+
+if(TEUFEL_FETCH_DEPENDENCIES)
+    FetchContent_Declare(
+        pugixml
+        GIT_REPOSITORY https://github.com/zeux/pugixml.git
+        GIT_TAG v1.15
+        GIT_SHALLOW TRUE
+    )
+    FetchContent_Declare(
+        muparser
+        GIT_REPOSITORY https://github.com/beltoforion/muparser.git
+        GIT_TAG v2.3.5
+        GIT_SHALLOW TRUE
+    )
+    # The GitHub Eigen mirror is archived at 3.3.7; the canonical Eigen project
+    # moved to GitLab. Eigen is header-only, so it is fetched but not linked as
+    # a compiled library.
+    FetchContent_Declare(
+        eigen
+        GIT_REPOSITORY https://github.com/eigenteam/eigen-git-mirror.git
+        GIT_TAG 3.3.7
+        GIT_SHALLOW TRUE
+    )
+    FetchContent_MakeAvailable(pugixml muparser)
+
+    # Eigen is header-only. Populate its source without adding its CMake
+    # project, which would configure optional tests and helper tools.
+    FetchContent_GetProperties(eigen)
+    if(NOT eigen_POPULATED)
+        FetchContent_Populate(eigen)
+    endif()
+    add_library(teufel_eigen INTERFACE)
+    add_library(Eigen3::Eigen ALIAS teufel_eigen)
+    target_include_directories(teufel_eigen SYSTEM INTERFACE "${eigen_SOURCE_DIR}")
+else()
+    message(FATAL_ERROR
+        "TEUFEL_FETCH_DEPENDENCIES=OFF is not supported yet; dependency vendoring is planned separately.")
 endif()
 
-# HDF5 library
-find_package(HDF5 COMPONENTS CXX REQUIRED)
-if (HDF5_FOUND)
-    message(STATUS "HDF5 includes ${HDF5_INCLUDE_DIRS}")
-    message(STATUS "HDF5 libraries ${HDF5_LIBRARIES}")
-endif (HDF5_FOUND)
+find_package(HDF5 REQUIRED COMPONENTS C)
 find_package(ZLIB REQUIRED)
+find_package(MPI REQUIRED COMPONENTS CXX)
+find_package(OpenMP REQUIRED COMPONENTS CXX)
 
-# XML library
-find_package(PUGIXML REQUIRED)
-
-# muParser library
-find_package(MUPARSER REQUIRED)
-
-# our local SDDS library
-set(SDDS_DIR ${PROJECT_SOURCE_DIR}/lib/SDDS)
-find_library(SDDS_LIB NAMES SDDS1 HINTS ${SDDS_DIR})
-find_library(SDDS_MDBLIB NAMES mdblib HINTS ${SDDS_DIR})
-find_library(SDDS_MDBCOMMON NAMES mdbcommon HINTS ${SDDS_DIR})
-find_library(SDDS_LZMA NAMES lzma HINTS ${SDDS_DIR})
-set (SDDS_LIBRARIES ${SDDS_LIB} ${SDDS_MDBLIB} ${SDDS_MDBCOMMON} ${SDDS_LZMA})
-find_path(SDDS_INCLUDE_DIR NAMES SDDS.h HINTS ${SDDS_DIR})
-if(SDDS_INCLUDE_DIR)
-    message(STATUS "SDDS includes found in ${SDDS_INCLUDE_DIR}")
+# SDDS is shipped as upstream static archives in this repository. These are
+# linked directly, so no SDDS shared library is needed at runtime.
+set(TEUFEL_SDDS_DIR "${PROJECT_SOURCE_DIR}/lib/SDDS")
+set(TEUFEL_SDDS_ARCHIVES
+    "${TEUFEL_SDDS_DIR}/libSDDS1.a"
+    "${TEUFEL_SDDS_DIR}/libmdblib.a"
+    "${TEUFEL_SDDS_DIR}/libmdbcommon.a"
+    "${TEUFEL_SDDS_DIR}/liblzma.a"
+)
+foreach(_archive IN LISTS TEUFEL_SDDS_ARCHIVES)
+    if(NOT EXISTS "${_archive}")
+        message(FATAL_ERROR "Required bundled SDDS static archive is missing: ${_archive}")
+    endif()
+endforeach()
+if(NOT EXISTS "${TEUFEL_SDDS_DIR}/SDDS.h")
+    message(FATAL_ERROR "Required SDDS header not found in ${TEUFEL_SDDS_DIR}")
 endif()
 
-# EIGEN library
-find_package (Eigen3 3.3 REQUIRED)
-find_package (Eigen3)
-if (EIGEN3_FOUND)
-    message(STATUS "Eigen3 includes ${EIGEN3_INCLUDE_DIR}")
-else (EIGEN3_FOUND)
-    message(STATUS "Eigen3 not found")
-endif (EIGEN3_FOUND)
+add_library(teufel_sdds INTERFACE)
+target_include_directories(teufel_sdds INTERFACE "${TEUFEL_SDDS_DIR}")
+target_link_libraries(teufel_sdds INTERFACE ${TEUFEL_SDDS_ARCHIVES} ZLIB::ZLIB)
 
-# Open-MP
-include(FindOpenMP)
-if(OPENMP_FOUND)
-  set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} ${OpenMP_C_FLAGS}")
-  set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${OpenMP_CXX_FLAGS}")
-  set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} ${OpenMP_EXE_LINKER_FLAGS}")
-else(OPENMP_FOUND)
-  message("ERROR: OpenMP could not be found.")
-endif(OPENMP_FOUND)
+configure_file(
+    "${PROJECT_SOURCE_DIR}/src/config.h.in"
+    "${PROJECT_BINARY_DIR}/config.h"
+    @ONLY
+)
 
-# MPI library
-find_package(MPI COMPONENTS CXX REQUIRED)
-if (MPI_CXX_FOUND)
-    message(STATUS "MPI includes ${MPI_CXX_INCLUDE_PATH}")
-    message(STATUS "MPI libraries ${MPI_CXX_LIBRARIES}")
-    message(STATUS "MPI compile flags ${MPI_CXX_COMPILE_FLAGS}")
-    message(STATUS "MPI link flags ${MPI_CXX_LINK_FLAGS}")
-endif ()
+set(TEUFEL_LIBRARY_SOURCES
+    src/beam.cpp
+    src/bunch.cpp
+    src/dipole.cpp
+    src/fel1d.cpp
+    src/fieldtrace.cpp
+    src/fields.cpp
+    src/global.cpp
+    src/logger.cpp
+    src/mesh.cpp
+    src/parser.cpp
+    src/particle.cpp
+    src/pec_plate.cpp
+    src/point_observer.cpp
+    src/screen.cpp
+    src/snapshot.cpp
+    src/source_screen.cpp
+    src/undulator.cpp
+    src/vector.cpp
+    src/wave.cpp
+)
 
-# where to find header files
-include_directories( ${PROJECT_BINARY_DIR}
-                     ${PROJECT_SOURCE_DIR}/src
-                     ${EIGEN3_INCLUDE_DIR}
-                     ${HDF5_INCLUDE_DIRS}
-                     ${PUGIXML_INCLUDE_DIR}
-                     ${MUPARSER_INCLUDE_DIR}
-                     ${SDDS_INCLUDE_DIR}
-                     ${MPI_CXX_INCLUDE_PATH})
+add_library(teufel_core STATIC ${TEUFEL_LIBRARY_SOURCES})
+add_library(TEUFEL::core ALIAS teufel_core)
+target_include_directories(teufel_core
+    PUBLIC
+        "$<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/src>"
+        "$<BUILD_INTERFACE:${PROJECT_BINARY_DIR}>"
+)
+target_compile_options(teufel_core PRIVATE
+    $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall>
+)
+target_link_libraries(teufel_core
+    PUBLIC
+        pugixml::pugixml
+        muparser
+        teufel_sdds
+        HDF5::HDF5
+        ZLIB::ZLIB
+        OpenMP::OpenMP_CXX
+)
 
-# we put all objects into a library that can be linked to the various executables
-aux_source_directory(${PROJECT_SOURCE_DIR}/src lib_sources )
-# the main program is not part of the library
-list(REMOVE_ITEM lib_sources ${PROJECT_SOURCE_DIR}/src/teufel_hybrid.cpp)
-# stand-alone codes are not part of the library
-list(REMOVE_ITEM lib_sources ${PROJECT_SOURCE_DIR}/src/propagate.cpp)
-list(REMOVE_ITEM lib_sources ${PROJECT_SOURCE_DIR}/src/reflection.cpp)
-# files not yet finished and not included in the build
-list(REMOVE_ITEM lib_sources ${PROJECT_SOURCE_DIR}/src/cavity.cpp)
-message(STATUS "Found source files ${lib_sources}")
-add_library(${PROJECT_NAME}lib ${lib_sources})
+add_executable(teufel "${PROJECT_SOURCE_DIR}/src/teufel_hybrid.cpp")
+target_link_libraries(teufel PRIVATE TEUFEL::core MPI::MPI_CXX)
 
-# configure a header file to pass some of the CMake settings
-# to the source code
-configure_file (
-  "${PROJECT_SOURCE_DIR}/src/config.h.in"
-  "config.h" @ONLY
-  )
-
-# compiler flags
-add_definitions(-std=c++17 -Wall -m64 -pthread)
-
-add_executable(teufel ${PROJECT_SOURCE_DIR}/src/teufel_hybrid.cpp)
-set_target_properties(teufel PROPERTIES
-    COMPILE_FLAGS "${MPI_CXX_COMPILE_FLAGS}")
-set_target_properties(teufel PROPERTIES
-    LINK_FLAGS "${MPI_CXX_LINK_FLAGS}")
-target_link_libraries(teufel
-                             ${PROJECT_NAME}lib
-                             ${HDF5_LIBRARIES}
-                             ${SDDS_LIBRARIES}
-                             ${MPI_CXX_LIBRARIES}
-                             ${PUGIXML_LIBRARIES}
-                             ${MUPARSER_LIBRARY}
-                             ${ZLIB_LIBRARY_RELEASE} )
-
-# add_executable(propagate ${PROJECT_SOURCE_DIR}/src/propagate.cpp)
-# set_target_properties(propagate PROPERTIES
-#     COMPILE_FLAGS "${MPI_CXX_COMPILE_FLAGS}")
-# set_target_properties(propagate PROPERTIES
-#     LINK_FLAGS "${MPI_CXX_LINK_FLAGS}")
-# target_link_libraries(propagate ${PROJECT_NAME}lib
-#                              ${HDF5_LIBRARIES}
-#                              ${SDDS_LIBRARIES}
-#                              Eigen3::Eigen
-#                              ${PUGIXML_LIBRARIES}
-#                              ${MUPARSER_LIBRARY}
-#                              ${ZLIB_LIBRARY_RELEASE} )
-
-# add_executable(reflection ${PROJECT_SOURCE_DIR}/src/reflection.cpp)
-# set_target_properties(reflection PROPERTIES
-#     COMPILE_FLAGS "${MPI_CXX_COMPILE_FLAGS}")
-# set_target_properties(reflection PROPERTIES
-#     LINK_FLAGS "${MPI_CXX_LINK_FLAGS}")
-# target_link_libraries(reflection ${PROJECT_NAME}lib
-#                              ${HDF5_LIBRARIES}
-#                              ${SDDS_LIBRARIES}
-#                              Eigen3::Eigen
-#                              ${PUGIXML_LIBRARIES}
-#                              ${MUPARSER_LIBRARY}
-#                              ${ZLIB_LIBRARY_RELEASE} )
-
-# for building test binaries
-option(BUILD_TESTS "Build binaries for the test cases" ON)
 if(BUILD_TESTS)
-    set(PROJECT_TESTS_DIR ${PROJECT_SOURCE_DIR}/tests)
-    add_executable(teufel.integrate_field ${PROJECT_TESTS_DIR}/teufel.integrate_field.cpp)
-    target_link_libraries(teufel.integrate_field ${PROJECT_NAME}lib
-                             ${HDF5_LIBRARIES}
-                             ${SDDS_LIBRARIES}
-                             ${ZLIB_LIBRARY_RELEASE} )
-    add_executable(teufel.bunch ${PROJECT_TESTS_DIR}/teufel.bunch.cpp)
-    target_link_libraries(teufel.bunch ${PROJECT_NAME}lib
-                             ${HDF5_LIBRARIES}
-                             ${SDDS_LIBRARIES}
-                             ${ZLIB_LIBRARY_RELEASE} )
-    add_executable(teufel.magnet ${PROJECT_TESTS_DIR}/teufel.magnet.cpp)
-    target_link_libraries(teufel.magnet ${PROJECT_NAME}lib
-                             ${HDF5_LIBRARIES}
-                             ${SDDS_LIBRARIES}
-                             ${ZLIB_LIBRARY_RELEASE} )
-    add_executable(teufel.loop ${PROJECT_TESTS_DIR}/teufel.loop.cpp)
-    target_link_libraries(teufel.loop ${PROJECT_NAME}lib
-                             ${HDF5_LIBRARIES}
-                             ${SDDS_LIBRARIES}
-                             ${ZLIB_LIBRARY_RELEASE} )
-    add_executable(teufel.EcrossB ${PROJECT_TESTS_DIR}/teufel.EcrossB.cpp)
-    target_link_libraries(teufel.EcrossB ${PROJECT_NAME}lib
-                             ${HDF5_LIBRARIES}
-                             ${SDDS_LIBRARIES}
-                             ${ZLIB_LIBRARY_RELEASE} )
-    add_executable(teufel.RadPush ${PROJECT_TESTS_DIR}/teufel.RadPush.cpp)
-    target_link_libraries(teufel.RadPush ${PROJECT_NAME}lib
-                             ${PUGIXML_LIBRARIES}
-                             ${MUPARSER_LIBRARY}
-                             ${HDF5_LIBRARIES}
-                             ${SDDS_LIBRARIES}
-                             ${ZLIB_LIBRARY_RELEASE} )
-    add_executable(teufel.electrostatic ${PROJECT_TESTS_DIR}/teufel.electrostatic.cpp)
-    target_link_libraries(teufel.electrostatic ${PROJECT_NAME}lib
-                             ${HDF5_LIBRARIES}
-                             ${SDDS_LIBRARIES}
-                             ${ZLIB_LIBRARY_RELEASE} )
-    add_executable(teufel.diffraction ${PROJECT_TESTS_DIR}/teufel.DiffractionScreen.cpp)
-    target_link_libraries(teufel.diffraction ${PROJECT_NAME}lib
-                             ${HDF5_LIBRARIES}
-                             ${SDDS_LIBRARIES}
-                             ${ZLIB_LIBRARY_RELEASE} )
+    enable_testing()
+    set(_teufel_test_targets
+        teufel.integrate_field
+        teufel.bunch
+        teufel.magnet
+        teufel.undulator
+        teufel.loop
+        teufel.EcrossB
+        teufel.electrostatic
+        teufel.RadPush
+        teufel.diffraction
+    )
+    set(_teufel_test_sources
+        teufel.integrate_field.cpp
+        teufel.bunch.cpp
+        teufel.magnet.cpp
+        teufel.undulator.cpp
+        teufel.loop.cpp
+        teufel.EcrossB.cpp
+        teufel.electrostatic.cpp
+        teufel.RadPush.cpp
+        teufel.DiffractionScreen.cpp
+    )
+    list(LENGTH _teufel_test_targets _test_count)
+    math(EXPR _last_test "${_test_count} - 1")
+    foreach(_index RANGE ${_last_test})
+        list(GET _teufel_test_targets ${_index} _target)
+        list(GET _teufel_test_sources ${_index} _source)
+        add_executable(${_target} "${PROJECT_SOURCE_DIR}/tests/${_source}")
+        target_link_libraries(${_target} PRIVATE TEUFEL::core)
+        add_test(NAME ${_target} COMMAND ${_target})
+        set_tests_properties(${_target} PROPERTIES
+            WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
+        )
+    endforeach()
 endif()
+
+install(TARGETS teufel RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
