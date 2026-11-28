@@ -96,19 +96,25 @@ Documentation
 -------------
 
 We aim at fully documenting the code for easy reuse and maintenance.
-The documentation can be built using doxygen
-and then be accessed with a browser starting from `doc/html/index.html`.
+If Doxygen is installed, build the API documentation with:
 
-<pre>
-make doc
-</pre>
+```sh
+cmake --build build --target doc
+```
 
-A full manual is not yet available. The document which is in the writing
-can be compiled using LaTeX and is then found in the `build/doc/` folder.
+Open `doc/html/index.html` in a browser to view it. Set `-DBUILD_DOCUMENTATION=OFF`
+when configuring to omit the optional documentation target.
 
-<pre>
-make man
-</pre>
+The in-progress user manual can be built as a PDF if `latexmk` or `pdflatex`
+and the LaTeX packages used by the document are installed:
+
+```sh
+cmake --build build --target manual
+```
+
+The PDF is generated in `build/doc/UserManual.pdf` and automatically copied to
+`doc/UserManual.pdf`. Set `-DBUILD_MANUAL=OFF` when configuring to omit the
+optional manual target.
  
 Testcases
 ---------

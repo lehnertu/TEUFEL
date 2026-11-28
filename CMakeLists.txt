@@ -10,6 +10,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(BUILD_TESTS "Build TEUFEL test executables" ON)
+option(BUILD_DOCUMENTATION "Add the Doxygen documentation target when Doxygen is available" ON)
+option(BUILD_MANUAL "Add the LaTeX user manual target when a PDF engine is available" ON)
 option(TEUFEL_FETCH_DEPENDENCIES "Fetch pinned third-party dependencies" ON)
 
 # Third-party dependencies that provide compiled libraries are built statically.
@@ -180,3 +182,56 @@ if(BUILD_TESTS)
 endif()
 
 install(TARGETS teufel teufel_mpi RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
+
+if(BUILD_DOCUMENTATION)
+    find_package(Doxygen QUIET)
+    if(DOXYGEN_FOUND)
+        add_custom_target(doc
+            COMMAND "${DOXYGEN_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/setup.dox"
+            WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
+            COMMENT "Generating TEUFEL API documentation with Doxygen"
+            VERBATIM
+        )
+    else()
+        message(STATUS "Doxygen not found; the 'doc' target is unavailable")
+    endif()
+endif()
+
+if(BUILD_MANUAL)
+    find_program(TEUFEL_LATEXMK_EXECUTABLE NAMES latexmk)
+    find_program(TEUFEL_PDFLATEX_EXECUTABLE NAMES pdflatex)
+    set(TEUFEL_MANUAL_OUTPUT_DIR "${PROJECT_BINARY_DIR}/doc")
+    set(TEUFEL_MANUAL_SOURCE "${PROJECT_SOURCE_DIR}/doc/UserManual.tex")
+    set(TEUFEL_MANUAL_PDF "${TEUFEL_MANUAL_OUTPUT_DIR}/UserManual.pdf")
+    set(TEUFEL_MANUAL_SOURCE_PDF "${PROJECT_SOURCE_DIR}/doc/UserManual.pdf")
+
+    if(TEUFEL_LATEXMK_EXECUTABLE)
+        add_custom_target(manual
+            COMMAND "${CMAKE_COMMAND}" -E make_directory "${TEUFEL_MANUAL_OUTPUT_DIR}"
+            COMMAND "${TEUFEL_LATEXMK_EXECUTABLE}" -pdf -interaction=nonstopmode -halt-on-error
+                    "-outdir=${TEUFEL_MANUAL_OUTPUT_DIR}" "${TEUFEL_MANUAL_SOURCE}"
+                COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                    "${TEUFEL_MANUAL_PDF}" "${TEUFEL_MANUAL_SOURCE_PDF}"
+            WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}/doc"
+                BYPRODUCTS "${TEUFEL_MANUAL_PDF}" "${TEUFEL_MANUAL_SOURCE_PDF}"
+            COMMENT "Building TEUFEL user manual PDF"
+            VERBATIM
+        )
+    elseif(TEUFEL_PDFLATEX_EXECUTABLE)
+        add_custom_target(manual
+            COMMAND "${CMAKE_COMMAND}" -E make_directory "${TEUFEL_MANUAL_OUTPUT_DIR}"
+            COMMAND "${TEUFEL_PDFLATEX_EXECUTABLE}" -interaction=nonstopmode -halt-on-error
+                    "-output-directory=${TEUFEL_MANUAL_OUTPUT_DIR}" "${TEUFEL_MANUAL_SOURCE}"
+            COMMAND "${TEUFEL_PDFLATEX_EXECUTABLE}" -interaction=nonstopmode -halt-on-error
+                    "-output-directory=${TEUFEL_MANUAL_OUTPUT_DIR}" "${TEUFEL_MANUAL_SOURCE}"
+                COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                    "${TEUFEL_MANUAL_PDF}" "${TEUFEL_MANUAL_SOURCE_PDF}"
+            WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}/doc"
+                BYPRODUCTS "${TEUFEL_MANUAL_PDF}" "${TEUFEL_MANUAL_SOURCE_PDF}"
+            COMMENT "Building TEUFEL user manual PDF (two LaTeX passes)"
+            VERBATIM
+        )
+    else()
+        message(STATUS "latexmk/pdflatex not found; the 'manual' target is unavailable")
+    endif()
+endif()

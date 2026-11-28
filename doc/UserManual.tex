@@ -7,15 +7,18 @@
 \usepackage{graphicx}
 \usepackage{geometry}
 \geometry{a4paper, top=1cm, body={16cm,24cm}}
-\special{papersize=8.5in,11in}
 
-\usepackage{titlesec}
-\titlespacing*{\section}
-{0pt}{10.0ex plus 1ex minus .5ex}{2.0ex plus .5ex}
-\titlespacing*{\subsection}
-{0pt}{2.5ex plus 1ex minus .5ex}{2.0ex plus .5ex}
-\titlespacing*{\subsubsection}
-{0pt}{2.5ex plus 1ex minus .5ex}{1.0ex plus .5ex}
+\makeatletter
+\renewcommand\section{\@startsection{section}{1}{0pt}%
+    {10.0ex plus 1ex minus .5ex}{2.0ex plus .5ex}%
+    {\normalfont\Large\bfseries}}
+\renewcommand\subsection{\@startsection{subsection}{2}{0pt}%
+    {2.5ex plus 1ex minus .5ex}{2.0ex plus .5ex}%
+    {\normalfont\large\bfseries}}
+\renewcommand\subsubsection{\@startsection{subsubsection}{3}{0pt}%
+    {2.5ex plus 1ex minus .5ex}{1.0ex plus .5ex}%
+    {\normalfont\normalsize\bfseries}}
+\makeatother
 
 \usepackage{listings}
 \usepackage{xcolor}
@@ -134,7 +137,7 @@ one way to calculate the field parameters.
 	<calc print="seed power [W] = " var="P0" eq="1e9"/>
 	<calc print="Rayleigh range [m] = " var="zR" eq="1.0"/>
 	<calc print="waist radius w0 [m] = " var="w0" eq="sqrt(lambda_S*zR/_pi)"/>
-	<calc print="peak intensity I0 [W/m²] = " var="I0" eq="2.0*P0/(_pi*w0*w0)"/>
+    <calc print="peak intensity I0 [W/m^2] = " var="I0" eq="2.0*P0/(_pi*w0*w0)"/>
 	<calc print="peak field E0 [V/m] = " var="E0" eq="sqrt(2*I0/_eps0/_c)"/>
 	<position x="0.0" y="0.0" z="0.0" t="1.0/_c"/>
 	<field lambda="10.0e-6" ReA="E0" ImA="0.0" rayleigh="zR" tau="50.0e-6/_c"/>
