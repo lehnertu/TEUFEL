@@ -135,8 +135,11 @@ target_link_libraries(teufel_core
         OpenMP::OpenMP_CXX
 )
 
-add_executable(teufel "${PROJECT_SOURCE_DIR}/src/teufel_hybrid.cpp")
-target_link_libraries(teufel PRIVATE TEUFEL::core MPI::MPI_CXX)
+add_executable(teufel_mpi "${PROJECT_SOURCE_DIR}/src/teufel_mpi.cpp")
+target_link_libraries(teufel_mpi PRIVATE TEUFEL::core MPI::MPI_CXX)
+
+add_executable(teufel "${PROJECT_SOURCE_DIR}/src/teufel_omp.cpp")
+target_link_libraries(teufel PRIVATE TEUFEL::core OpenMP::OpenMP_CXX)
 
 if(BUILD_TESTS)
     enable_testing()
@@ -176,4 +179,4 @@ if(BUILD_TESTS)
     endforeach()
 endif()
 
-install(TARGETS teufel RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
+install(TARGETS teufel teufel_mpi RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")

@@ -36,10 +36,10 @@ Functionality
 
 Running TEUFEL
 --------------
-TEUFEL is designed to make use of clusters of multi-core nodes. The particles are
-distributed over the nodes (each tracking its own sub-set of particles) while
-the particle coordinates are communicated between the nodes after every tracking
-step using the message passing interface (OpenMPI).
+TEUFEL provides two executables. `teufel_mpi` uses MPI to distribute particles
+across processes and OpenMP for shared-memory parallelism on each node. `teufel`
+is the single-process version: it uses OpenMP across threads on one node and
+does not require MPI at runtime.
 
 After the tracking every node computes the observed fields from its own set of particles.
 This is the most time-consuming step of the computation. It is addidionally parallelized
@@ -52,9 +52,17 @@ As an example, when running a problem on an 8-core workstation where the
 fields (and necessary communication buffers) fit into the memory twice,
 one would start TEUFEL with 2 nodes each using 4 CPU's
 
-<pre>
-mpirun -n 2 --cpus-per-rank 4 --oversubscribe ./build/teufel input.xml
-</pre>
+For a multi-node or multi-process run, launch `teufel_mpi` with MPI, for example:
+
+```sh
+mpirun -n 2 --cpus-per-rank 4 --oversubscribe ./build/teufel_mpi input.xml
+```
+
+For a single-node run using OpenMP only, run:
+
+```sh
+OMP_NUM_THREADS=8 ./build/teufel input.xml
+```
 
 On a cluster one would have to submit a batch job with te according information.
 
@@ -77,12 +85,12 @@ Build from a fresh checkout:
 git clone https://github.com/lehnertu/teufel.git
 cd teufel
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build --parallel
+cmake --build build
 ```
 
 The first configure requires internet access to clone the pinned dependency revisions. Set `-DBUILD_TESTS=OFF` to skip TEUFEL test executables.
 
-Install the main executable to a chosen prefix with `cmake --install build --prefix <prefix>`. The executable statically includes pugixml, muParser, and the bundled SDDS archives. Eigen is compiled into consuming code as a header-only library. The executable still uses the platform's HDF5, zlib, MPI, OpenMP, C/C++ runtime libraries, and must be run with a compatible MPI implementation when using multiple ranks; it is not a fully self-contained binary.
+Install both executables to a chosen prefix with `cmake --install build --prefix <prefix>`. They statically include pugixml, muParser, and the bundled SDDS archives. Eigen is header-only. Both executables use the platform's HDF5, zlib, OpenMP, and C/C++ runtime libraries; `teufel_mpi` additionally requires a compatible MPI implementation. These are not fully self-contained binaries.
 
 Documentation
 -------------
